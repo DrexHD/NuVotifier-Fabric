@@ -1,17 +1,17 @@
 package com.vexsoftware.votifier.fabric.cmd;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.vexsoftware.votifier.fabric.NuVotifier;
 import com.vexsoftware.votifier.model.Vote;
 import com.vexsoftware.votifier.net.VotifierSession;
 import com.vexsoftware.votifier.util.ArgsToVote;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
 
 import java.util.function.Predicate;
@@ -22,21 +22,20 @@ import static net.minecraft.commands.Commands.literal;
 public class NuVotifierCommand {
 
     private static NuVotifier plugin;
-    private static final Permission RELOAD = new Permission.Atom(Identifier.fromNamespaceAndPath("nuvotifier", "reload"));
-    private static final Permission TESTVOTE = new Permission.Atom(Identifier.fromNamespaceAndPath("nuvotifier", "testvote"));
 
     public static void register(NuVotifier plugin, CommandDispatcher<CommandSourceStack> dispatcher) {
         NuVotifierCommand.plugin = plugin;
-        Predicate<CommandSourceStack> reloadPerm = src -> src.permissions().hasPermission(RELOAD) || src.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
-        Predicate<CommandSourceStack> testVotePerm = src -> src.permissions().hasPermission(TESTVOTE) || src.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
+        Predicate<CommandSourceStack> rootPerm = PermissionPredicates.require(Identifier.fromNamespaceAndPath("nuvotifier", "root"), PermissionLevel.GAMEMASTERS);
+        Predicate<CommandSourceStack> reloadPerm = PermissionPredicates.require(Identifier.fromNamespaceAndPath("nuvotifier", "reload"), PermissionLevel.GAMEMASTERS);
+        Predicate<CommandSourceStack> testVotePerm = PermissionPredicates.require(Identifier.fromNamespaceAndPath("nuvotifier", "testvote"), PermissionLevel.GAMEMASTERS);
         dispatcher.register(
-            literal("nuvotifier").requires(reloadPerm.or(testVotePerm))
+            literal("nuvotifier").requires(rootPerm)
                 .then(
                     literal("reload").requires(reloadPerm)
                         .executes(NuVotifierCommand::reload)
                 ).then(
                     literal("testvote").then(
-                        argument("args", StringArgumentType.greedyString()).requires(testVotePerm)
+                        argument("args", StringArgument.greedyString()).requires(testVotePerm)
                             .executes(NuVotifierCommand::sendTestVote)
                     )
                 )
@@ -55,7 +54,7 @@ public class NuVotifierCommand {
     private static int sendTestVote(CommandContext<CommandSourceStack> ctx) {
         Vote v;
         try {
-            String args = StringArgumentType.getString(ctx, "args");
+            String args = StringArgument.getString(ctx, "args");
             v = ArgsToVote.parse(args.split(" "));
         } catch (IllegalArgumentException e) {
             ctx.getSource().sendFailure(Component.literal("Error while parsing arguments to create test vote: " + e.getMessage()).withStyle(ChatFormatting.DARK_RED));
